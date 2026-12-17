@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusExamAI — Timetable & Paper Analyzer</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0b0f19; --card: #131b2e; --border: #24304f;
+      --accent: #4f8cff; --accent2: #22c55e; --warn: #f59e0b;
+      --danger: #ef4444; --text: #e2e8f0; --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 48px; }
+    header {
+      position: sticky; top: 0; z-index: 10; background: rgba(11,15,25,0.92);
+      backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+      padding: 14px 18px; display: flex; justify-content: space-between; align-items: center;
+    }
+    header h1 { margin: 0; font-size: 1.05rem; letter-spacing: 0.3px; }
+    header span { color: var(--accent); }
+    .container { max-width: 780px; margin: 18px auto; padding: 0 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; margin-bottom: 16px;
+    }
+    h2 { margin: 0 0 10px; font-size: 1.02rem; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin: 10px 0 4px; }
+    input, select, button {
+      width: 100%; padding: 10px 12px; border-radius: 9px;
+      border: 1px solid var(--border); background: #0e1424; color: var(--text); font-size: 0.92rem;
+    }
+    button {
+      background: var(--accent); border: none; color: #fff; font-weight: 600;
+      cursor: pointer; margin-top: 12px;
+    }
+    button.secondary { background: #1e293b; border: 1px solid var(--border); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }
+    .tab {
+      flex: 1; white-space: nowrap; text-align: center; padding: 9px 10px;
+      border-radius: 10px; background: var(--card); border: 1px solid var(--border);
+      font-size: 0.85rem; cursor: pointer; color: var(--muted);
+    }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 99px;
+      font-size: 0.72rem; font-weight: 600; background: #1e293b; color: var(--accent);
+    }
+    .badge.warn { background: rgba(245,158,11,0.18); color: var(--warn); }
+    .badge.green { background: rgba(34,197,94,0.18); color: var(--accent2); }
+    .item {
+      border: 1px solid var(--border); background: #0e1424; border-radius: 10px;
+      padding: 12px; margin-top: 10px;
+    }
+    .item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    .error { color: var(--danger); font-size: 0.82rem; margin-top: 6px; }
+    .hidden { display: none; }
+    @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Campus<span>Exam</span>AI</h1>
+  <div id="userChip" class="muted" style="font-size:0.78rem;">Locked</div>
+</header>
+
+<div class="container">
+
+  <!-- API / SUPABASE CONFIG -->
+  <div class="card" id="configCard">
+    <h2>1. Connect Keys (One-Time)</h2>
+    <p class="muted" style="margin:0 0 8px;">Saved locally in your browser. Or paste them into DEFAULT_* inside index.html.</p>
+    <label>Supabase Project URL (https://xxxx.supabase.co)</label>
+    <input id="sbUrl" placeholder="https://your-project.supabase.co" />
+    <label>Supabase Anon / Publishable Key</label>
+    <input id="sbKey" placeholder="eyJ... or sb_publishable_..." />
+    <label>Gemini API Key (from Google AI Studio)</label>
+    <input id="geminiKey" type="password" placeholder="AIza..." />
+    <button onclick="saveConfig()">Save & Continue</button>
+    <div id="configStatus" class="muted" style="margin-top:6px;"></div>
+  </div>
+
+  <!-- SIMPLE ACCESS CODE + DEPT & YEAR (NO LOGIN) -->
+  <div class="card hidden" id="setupCard">
+    <h2>Enter App</h2>
+    <p class="muted" style="margin:0 0 8px;">Enter the access code, your Department, and Year.</p>
+    <label>Access Code</label>
+    <input id="accessCode" type="password" inputmode="numeric" maxlength="6" placeholder="Enter code" />
+    <div class="row">
+      <div>
+        <label>Department</label>
+        <input id="profDept" placeholder="e.g. CSBS" />
+      </div>
+      <div>
+        <label>Year</label>
+        <select id="profYear">
+          <option>1st Year</option>
+          <option>2nd Year</option>
+          <option>3rd Year</option>
+          <option>4th Year</option>
+        </select>
+      </div>
+    </div>
+    <button onclick="enterApp()">Enter App →</button>
+    <div id="entryErr" class="error"></div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appArea" class="hidden">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;">
+      <div>
+        <strong id="bannerDept">Department</strong><br/>
+        <span class="muted" id="bannerMeta">Year</span>
+      </div>
+      <button class="secondary" style="width:auto;margin:0;padding:7px 12px;" onclick="changeClass()">Change</button>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('upcoming', this)">Upcoming Exams</div>
+      <div class="tab" onclick="switchTab('timetable', this)">Scan Timetable</div>
+      <div class="tab" onclick="switchTab('papers', this)">Analyze Paper</div>
+      <div class="tab" onclick="switchTab('questions', this)">Predicted Q&A</div>
+    </div>
+
+    <!-- TAB 1: UPCOMING EXAMS -->
+    <div id="tab-upcoming" class="card">
+      <h2>Upcoming Exams Countdown</h2>
+      <p class="muted" style="margin:0;">Shared with everyone in your Department & Year.</p>
+      <div id="examList"></div>
+    </div>
+
+    <!-- TAB 2: SCAN TIMETABLE -->
+    <div id="tab-timetable" class="card hidden">
+      <h2>Upload Timetable (Image / PDF)</h2>
+      <p class="muted" style="margin:0 0 8px;">Gemini AI reads your timetable and adds every subject, date, and session straight to the countdown.</p>
+      <input type="file" id="ttFile" accept="image/*,application/pdf" />
+      <button id="ttBtn" onclick="scanTimetable()">Scan Timetable with AI</button>
+      <div id="ttStatus" class="muted" style="margin-top:8px;"></div>
+    </div>
+
+    <!-- TAB 3: ANALYZE QUESTION PAPER -->
+    <div id="tab-papers" class="card hidden">
+      <h2>Upload & Analyze Question Paper</h2>
+      <p class="muted" style="margin:0 0 8px;">Upload a past paper (photo or PDF). AI finds repeated patterns and predicts likely questions.</p>
+      <div class="row">
+        <div>
+          <label>Subject Name</label>
+          <input id="paperSubject" placeholder="e.g. C Programming" />
+        </div>
+        <div>
+          <label>Paper Year (Optional)</label>
+          <input id="paperYear" placeholder="e.g. Nov/Dec 2025" />
+        </div>
+      </div>
+      <label>Question Paper File (Image or PDF)</label>
+      <input type="file" id="paperFile" accept="image/*,application/pdf" />
+      <button id="paperBtn" onclick="analyzePaper()">Analyze & Predict Questions</button>
+      <div id="paperStatus" class="muted" style="margin-top:8px;"></div>
+    </div>
+
+    <!-- TAB 4: PREDICTED & REPEATED QUESTIONS -->
+    <div id="tab-questions" class="card hidden">
+      <h2>Important & Predicted Questions</h2>
+      <label>Filter by Subject</label>
+      <input id="qFilter" placeholder="Type subject name (optional)..." oninput="renderQuestions()" />
+      <div id="questionList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const ENTRY_CODE = "215";
+  const DEFAULT_COLLEGE = "R.M.D. Engineering College";
+
+  // OPTIONAL: Paste your keys here so classmates don't have to enter them manually
+  const DEFAULT_SB_URL = "";
+  const DEFAULT_SB_KEY = "";
+  const DEFAULT_GEMINI_KEY = "";
+
+  const GEMINI_MODEL = "gemini-3.8-flash";
+  let sb = null;
+  let currentProfile = null;
+  let cachedQuestions = [];
+
+  function init() {
+    const u = localStorage.getItem("sbUrl") || DEFAULT_SB_URL;
+    const k = localStorage.getItem("sbKey") || DEFAULT_SB_KEY;
+    const g = localStorage.getItem("geminiKey") || DEFAULT_GEMINI_KEY;
+    document.getElementById("sbUrl").value = u;
+    document.getElementById("sbKey").value = k;
+    document.getElementById("geminiKey").value = g;
+    if (u && k && g) connectSupabase(u, k);
+  }
+
+  function saveConfig() {
+    const u = document.getElementById("sbUrl").value.trim();
+    const k = document.getElementById("sbKey").value.trim();
+    const g = document.getElementById("geminiKey").value.trim();
+    if (!u || !k || !g) {
+      document.getElementById("configStatus").textContent = "Please fill in all three fields.";
+      return;
+    }
+    localStorage.setItem("sbUrl", u);
+    localStorage.setItem("sbKey", k);
+    localStorage.setItem("geminiKey", g);
+    connectSupabase(u, k);
+  }
+
+  function connectSupabase(url, key) {
+    sb = window.supabase.createClient(url, key);
+    document.getElementById("configCard").classList.add("hidden");
+    const saved = localStorage.getItem("campusProfile");
+    if (saved) {
+      currentProfile = JSON.parse(saved);
+      openDashboard();
+    } else {
+      document.getElementById("setupCard").classList.remove("hidden");
+    }
+  }
+
+  function enterApp() {
+    const code = accessCode.value.trim();
+    const department = profDept.value.trim();
+    const academic_year = profYear.value;
+    entryErr.textContent = "";
+
+    if (code !== ENTRY_CODE) {
+      entryErr.textContent = "Wrong access code.";
+      return;
+    }
+    if (!department) {
+      entryErr.textContent = "Please enter your Department.";
+      return;
+    }
+    currentProfile = {
+      college: DEFAULT_COLLEGE,
+      department,
+      academic_year,
+      semester: "All"
+    };
+    localStorage.setItem("campusProfile", JSON.stringify(currentProfile));
+    openDashboard();
+  }
+
+  function changeClass() {
+    localStorage.removeItem("campusProfile");
+    document.getElementById("appArea").classList.add("hidden");
+    document.getElementById("setupCard").classList.remove("hidden");
+    accessCode.value = "";
+    if (currentProfile) {
+      profDept.value = currentProfile.department;
+      profYear.value = currentProfile.academic_year;
+    }
+  }
+
+  function openDashboard() {
+    document.getElementById("setupCard").classList.add("hidden");
+    document.getElementById("appArea").classList.remove("hidden");
+    document.getElementById("userChip").textContent = currentProfile.department;
+    bannerDept.textContent = currentProfile.department;
+    bannerMeta.textContent = currentProfile.academic_year;
+    loadExams();
+    loadQuestions();
+  }
+
+  function switchTab(name, el) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    el.classList.add("active");
+    ["upcoming","timetable","papers","questions"].forEach(id => {
+      document.getElementById("tab-" + id).classList.toggle("hidden", id !== name);
+    });
+  }
+
+  function fileToBase64(file) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result.split(",")[1]);
+      r.onerror = rej;
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function callGemini(prompt, file) {
+    const gKey = localStorage.getItem("geminiKey") || DEFAULT_GEMINI_KEY;
+    const parts = [{ text: prompt }];
+    if (file) {
+      const b64 = await fileToBase64(file);
+      parts.push({ inlineData: { mimeType: file.type || "image/jpeg", data: b64 } });
+    }
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${gKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts }] })
+      }
+    );
+    const json = await resp.json();
+    if (json.error) throw new Error(json.error.message);
+    return json.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  }
+
+  function extractJson(text) {
+    const m = text.match(/\[[\s\S]*\]/);
+    return m ? JSON.parse(m[0]) : [];
+  }
+
+  async function scanTimetable() {
+    const file = ttFile.files[0];
+    if (!file) return alert("Choose a timetable image or PDF first.");
+    ttBtn.disabled = true;
+    ttStatus.textContent = "Scanning timetable with Gemini AI...";
+    try {
+      const prompt = `Extract all exams from this timetable image/PDF. Return ONLY a raw JSON array of objects with keys: "subject_code", "subject_name", "exam_date" (YYYY-MM-DD), "session" (e.g. "FN 9:30 AM" or "AN 1:30 PM"). No markdown.`;
+      const out = await callGemini(prompt, file);
+      const rows = extractJson(out);
+      if (!rows.length) throw new Error("Could not detect exam dates. Try a clearer photo.");
+      for (const r of rows) {
+        await sb.from("exams").insert({
+          college: currentProfile.college,
+          department: currentProfile.department,
+          academic_year: currentProfile.academic_year,
+          semester: currentProfile.semester,
+          subject_code: r.subject_code || "",
+          subject_name: r.subject_name,
+          exam_date: r.exam_date,
+          session: r.session || ""
+        });
+      }
+      ttStatus.textContent = `Saved ${rows.length} exams to your shared countdown!`;
+      loadExams();
+    } catch (e) {
+      ttStatus.textContent = "Error: " + e.message;
+    } finally { ttBtn.disabled = false; }
+  }
+
+  async function analyzePaper() {
+    const file = paperFile.files[0];
+    const subject = paperSubject.value.trim();
+    if (!file || !subject) return alert("Enter subject name and choose a question paper file.");
+    paperBtn.disabled = true;
+    paperStatus.textContent = "Analyzing question paper & predicting high-yield questions...";
+    try {
+      await sb.from("papers").insert({
+        college: currentProfile.college,
+        department: currentProfile.department,
+        academic_year: currentProfile.academic_year,
+        semester: currentProfile.semester,
+        subject_name: subject,
+        paper_year: paperYear.value.trim()
+      });
+      const prompt = `You are an exam analyzer for ${currentProfile.department}, ${currentProfile.academic_year}, subject: ${subject}.
+Read this question paper and return ONLY a raw JSON array (no markdown) of the top 8 most important or likely repeated questions, plus 3 predicted exam questions.
+Each object must have:
+- "question_text": string
+- "marks": "2-mark" | "13-mark" | "16-mark"
+- "is_predicted": boolean
+- "study_link": a helpful search URL (e.g. "https://www.youtube.com/results?search_query=...")`;
+      const out = await callGemini(prompt, file);
+      const items = extractJson(out);
+      if (!items.length) throw new Error("No questions extracted. Try a sharper image/PDF.");
+      for (const q of items) {
+        await sb.from("questions").insert({
+          college: currentProfile.college,
+          department: currentProfile.department,
+          academic_year: currentProfile.academic_year,
+          subject_name: subject,
+          question_text: q.question_text,
+          marks: q.marks || "13-mark",
+          repeat_count: q.is_predicted ? 1 : 2,
+          is_predicted: !!q.is_predicted,
+          study_link: q.study_link || ""
+        });
+      }
+      paperStatus.textContent = `Saved ${items.length} important & predicted questions for ${subject}!`;
+      loadQuestions();
+    } catch (e) {
+      paperStatus.textContent = "Error: " + e.message;
+    } finally { paperBtn.disabled = false; }
+  }
+
+  async function loadExams() {
+    const { data } = await sb.from("exams").select("*")
+      .eq("department", currentProfile.department)
+      .eq("academic_year", currentProfile.academic_year)
+      .order("exam_date", { ascending: true });
+    const box = document.getElementById("examList");
+    if (!data?.length) {
+      box.innerHTML = `<p class="muted" style="margin-top:12px;">No exams yet. Go to <strong>Scan Timetable</strong> to upload yours!</p>`;
+      return;
+    }
+    const today = new Date(); today.setHours(0,0,0,0);
+    box.innerHTML = data.map(e => {
+      const diff = Math.ceil((new Date(e.exam_date) - today) / 86400000);
+      const badge = diff < 0 ? "Done" : diff === 0 ? "TODAY" : `In ${diff} day${diff>1?"s":""}`;
+      return `<div class="item">
+        <div class="item-head">
+          <strong>${e.subject_name}</strong>
+          <span class="badge ${diff <= 2 && diff >= 0 ? 'warn' : ''}">${badge}</span>
+        </div>
+        <div class="muted" style="margin-top:4px;">${e.subject_code || ""} • ${e.exam_date} • ${e.session || ""}</div>
+      </div>`;
+    }).join("");
+  }
+
+  async function loadQuestions() {
+    const { data } = await sb.from("questions").select("*")
+      .eq("department", currentProfile.department)
+      .eq("academic_year", currentProfile.academic_year)
+      .order("created_at", { ascending: false });
+    cachedQuestions = data || [];
+    renderQuestions();
+  }
+
+  function renderQuestions() {
+    const filter = (qFilter.value || "").toLowerCase();
+    const list = cachedQuestions.filter(q => !filter || q.subject_name.toLowerCase().includes(filter));
+    const box = document.getElementById("questionList");
+    if (!list.length) {
+      box.innerHTML = `<p class="muted" style="margin-top:12px;">No questions yet. Upload a past paper in <strong>Analyze Paper</strong>!</p>`;
+      return;
+    }
+    box.innerHTML = list.map(q => `<div class="item">
+      <div class="item-head">
+        <span class="badge">${q.subject_name} • ${q.marks}</span>
+        <span class="badge ${q.is_predicted ? 'warn' : 'green'}">${q.is_predicted ? 'Predicted' : 'Repeated'}</span>
+      </div>
+      <div style="margin-top:8px;font-size:0.93rem;">${q.question_text}</div>
+      ${q.study_link ? `<a href="${q.study_link}" target="_blank" style="display:inline-block;margin-top:8px;font-size:0.8rem;color:#4f8cff;">Where to study →</a>` : ""}
+    </div>`).join("");
+  }
+
+  init();
+</script>
+</body>
+</html>
