@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CampusExamAI — Timetable & Paper Analyzer</title>
+  <title>CampusExamAI — Timetable, Fast Upload & Study Guide</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
@@ -12,7 +12,7 @@
       --danger: #ef4444; --text: #e2e8f0; --muted: #94a3b8;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 48px; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 52px; }
     header {
       position: sticky; top: 0; z-index: 10; background: rgba(11,15,25,0.92);
       backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
@@ -20,12 +20,13 @@
     }
     header h1 { margin: 0; font-size: 1.05rem; letter-spacing: 0.3px; }
     header span { color: var(--accent); }
-    .container { max-width: 780px; margin: 18px auto; padding: 0 14px; }
+    .container { max-width: 800px; margin: 16px auto; padding: 0 14px; }
     .card {
       background: var(--card); border: 1px solid var(--border);
-      border-radius: 14px; padding: 16px; margin-bottom: 16px;
+      border-radius: 14px; padding: 16px; margin-bottom: 14px;
     }
-    h2 { margin: 0 0 10px; font-size: 1.02rem; }
+    h2 { margin: 0 0 8px; font-size: 1.04rem; }
+    h3 { margin: 10px 0 6px; font-size: 0.94rem; color: #fff; }
     label { display: block; font-size: 0.78rem; color: var(--muted); margin: 10px 0 4px; }
     input, select, button {
       width: 100%; padding: 10px 12px; border-radius: 9px;
@@ -36,13 +37,17 @@
       cursor: pointer; margin-top: 12px;
     }
     button.secondary { background: #1e293b; border: 1px solid var(--border); }
+    button.danger {
+      background: rgba(239,68,68,0.16); color: var(--danger); border: 1px solid rgba(239,68,68,0.35);
+      width: auto; margin: 0; padding: 4px 8px; font-size: 0.74rem;
+    }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }
     .tab {
-      flex: 1; white-space: nowrap; text-align: center; padding: 9px 10px;
+      flex: 1; white-space: nowrap; text-align: center; padding: 10px 12px;
       border-radius: 10px; background: var(--card); border: 1px solid var(--border);
-      font-size: 0.85rem; cursor: pointer; color: var(--muted);
+      font-size: 0.84rem; cursor: pointer; color: var(--muted);
     }
     .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
     .badge {
@@ -51,14 +56,28 @@
     }
     .badge.warn { background: rgba(245,158,11,0.18); color: var(--warn); }
     .badge.green { background: rgba(34,197,94,0.18); color: var(--accent2); }
+    .badge.red { background: rgba(239,68,68,0.18); color: var(--danger); }
     .item {
-      border: 1px solid var(--border); background: #0e1424; border-radius: 10px;
-      padding: 12px; margin-top: 10px;
+      border: 1px solid var(--border); background: #0e1424; border-radius: 12px;
+      padding: 13px; margin-top: 10px;
     }
-    .item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .exam-num {
+      display: inline-block; font-size: 0.72rem; font-weight: 700; color: #93c5fd;
+      background: rgba(79,140,255,0.15); padding: 2px 7px; border-radius: 6px; margin-bottom: 4px;
+    }
+    .topic-box {
+      background: #131b2e; border-left: 3px solid var(--accent);
+      padding: 9px 11px; border-radius: 6px; margin-top: 8px; font-size: 0.88rem;
+    }
     .muted { color: var(--muted); font-size: 0.82rem; }
     .error { color: var(--danger); font-size: 0.82rem; margin-top: 6px; }
     .hidden { display: none; }
+    details { margin-top: 8px; }
+    summary {
+      cursor: pointer; color: #93c5fd; font-size: 0.84rem; font-weight: 600;
+      padding: 4px 0;
+    }
     @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -71,10 +90,10 @@
 
 <div class="container">
 
-  <!-- API / SUPABASE CONFIG -->
+  <!-- API / SUPABASE CONFIG (Auto-skipped once DEFAULT_* keys are filled in) -->
   <div class="card" id="configCard">
     <h2>1. Connect Keys (One-Time)</h2>
-    <p class="muted" style="margin:0 0 8px;">Saved locally in your browser. Or paste them into DEFAULT_* inside index.html.</p>
+    <p class="muted" style="margin:0 0 8px;">Paste your keys into DEFAULT_* inside index.html to skip this screen.</p>
     <label>Supabase Project URL (https://xxxx.supabase.co)</label>
     <input id="sbUrl" placeholder="https://your-project.supabase.co" />
     <label>Supabase Anon / Publishable Key</label>
@@ -85,7 +104,7 @@
     <div id="configStatus" class="muted" style="margin-top:6px;"></div>
   </div>
 
-  <!-- SIMPLE ACCESS CODE + DEPT & YEAR (NO LOGIN) -->
+  <!-- SIMPLE ACCESS CODE + DEPT & YEAR -->
   <div class="card hidden" id="setupCard">
     <h2>Enter App</h2>
     <p class="muted" style="margin:0 0 8px;">Enter the access code, your Department, and Year.</p>
@@ -121,54 +140,67 @@
     </div>
 
     <div class="tabs">
-      <div class="tab active" onclick="switchTab('upcoming', this)">Upcoming Exams</div>
-      <div class="tab" onclick="switchTab('timetable', this)">Scan Timetable</div>
-      <div class="tab" onclick="switchTab('papers', this)">Analyze Paper</div>
-      <div class="tab" onclick="switchTab('questions', this)">Predicted Q&A</div>
+      <div class="tab active" onclick="switchTab('upcoming', this)">1. Timetable</div>
+      <div class="tab" onclick="switchTab('timetable', this)">2. Upload TT</div>
+      <div class="tab" onclick="switchTab('papers', this)">3. College Papers</div>
+      <div class="tab" onclick="switchTab('study', this)">4. What to Study</div>
     </div>
 
-    <!-- TAB 1: UPCOMING EXAMS -->
+    <!-- TAB 1: CLEAN TIMETABLE -->
     <div id="tab-upcoming" class="card">
-      <h2>Upcoming Exams Countdown</h2>
-      <p class="muted" style="margin:0;">Shared with everyone in your Department & Year.</p>
+      <div class="item-head">
+        <div>
+          <h2 style="margin-bottom:2px;">Your Exam Timetable</h2>
+          <p class="muted" style="margin:0;">Showing only <strong id="ttFilterLabel"></strong> exams in order.</p>
+        </div>
+        <button class="secondary" style="width:auto;margin:0;padding:6px 10px;font-size:0.78rem;" onclick="loadExams()">Refresh</button>
+      </div>
       <div id="examList"></div>
     </div>
 
-    <!-- TAB 2: SCAN TIMETABLE -->
+    <!-- TAB 2: FAST TIMETABLE UPLOAD -->
     <div id="tab-timetable" class="card hidden">
-      <h2>Upload Timetable (Image / PDF)</h2>
-      <p class="muted" style="margin:0 0 8px;">Gemini AI reads your timetable and adds every subject, date, and session straight to the countdown.</p>
+      <h2>Fast Timetable Upload</h2>
+      <p class="muted" style="margin:0 0 8px;">Photos are auto-compressed for fast scanning. Extracts <strong>ONLY</strong> your department's exams.</p>
       <input type="file" id="ttFile" accept="image/*,application/pdf" />
-      <button id="ttBtn" onclick="scanTimetable()">Scan Timetable with AI</button>
+      <button id="ttBtn" onclick="scanTimetable()">Scan Timetable (Fast)</button>
       <div id="ttStatus" class="muted" style="margin-top:8px;"></div>
     </div>
 
-    <!-- TAB 3: ANALYZE QUESTION PAPER -->
+    <!-- TAB 3: UPLOAD COLLEGE / INTERNAL / PAST PAPERS -->
     <div id="tab-papers" class="card hidden">
-      <h2>Upload & Analyze Question Paper</h2>
-      <p class="muted" style="margin:0 0 8px;">Upload a past paper (photo or PDF). AI finds repeated patterns and predicts likely questions.</p>
+      <h2>Upload College Question Papers</h2>
+      <p class="muted" style="margin:0 0 8px;">Upload any Internal, Model, or Past Sem paper you wrote in college. AI extracts the key topics & questions to study.</p>
       <div class="row">
         <div>
-          <label>Subject Name</label>
-          <input id="paperSubject" placeholder="e.g. C Programming" />
+          <label>Subject (matches your Timetable)</label>
+          <select id="paperSubjectSelect" onchange="syncCustomSubject()">
+            <option value="">-- Choose subject --</option>
+          </select>
         </div>
         <div>
-          <label>Paper Year (Optional)</label>
-          <input id="paperYear" placeholder="e.g. Nov/Dec 2025" />
+          <label>Exam Type</label>
+          <select id="paperYear">
+            <option>Internal 1</option>
+            <option>Internal 2</option>
+            <option>Model Exam</option>
+            <option>Past Semester</option>
+          </select>
         </div>
       </div>
-      <label>Question Paper File (Image or PDF)</label>
+      <label id="customSubLabel" class="hidden">Or type Subject Name</label>
+      <input id="paperSubject" class="hidden" placeholder="e.g. Human Values and Ethics" />
+      <label>Question Paper Photo or PDF</label>
       <input type="file" id="paperFile" accept="image/*,application/pdf" />
-      <button id="paperBtn" onclick="analyzePaper()">Analyze & Predict Questions</button>
+      <button id="paperBtn" onclick="analyzePaper()">Upload & Analyze Paper</button>
       <div id="paperStatus" class="muted" style="margin-top:8px;"></div>
     </div>
 
-    <!-- TAB 4: PREDICTED & REPEATED QUESTIONS -->
-    <div id="tab-questions" class="card hidden">
-      <h2>Important & Predicted Questions</h2>
-      <label>Filter by Subject</label>
-      <input id="qFilter" placeholder="Type subject name (optional)..." oninput="renderQuestions()" />
-      <div id="questionList"></div>
+    <!-- TAB 4: WHAT TO STUDY (GROUPED BY EXAM 1, EXAM 2, ...) -->
+    <div id="tab-study" class="card hidden">
+      <h2>What to Study — By Exam</h2>
+      <p class="muted" style="margin:0 0 8px;">Tap any exam below to see the exact topics, repeated questions, and study links extracted from your uploaded college papers.</p>
+      <div id="studyList"></div>
     </div>
   </div>
 </div>
@@ -177,14 +209,16 @@
   const ENTRY_CODE = "215";
   const DEFAULT_COLLEGE = "R.M.D. Engineering College";
 
-  // OPTIONAL: Paste your keys here so classmates don't have to enter them manually
+  // === PASTE YOUR 3 KEYS HERE ===
   const DEFAULT_SB_URL = "";
   const DEFAULT_SB_KEY = "";
   const DEFAULT_GEMINI_KEY = "";
+  // ==============================
 
-  const GEMINI_MODEL = "gemini-3.8-flash";
+  const GEMINI_MODEL = "gemini-2.5-flash";
   let sb = null;
   let currentProfile = null;
+  let cachedExams = [];
   let cachedQuestions = [];
 
   function init() {
@@ -225,24 +259,14 @@
 
   function enterApp() {
     const code = accessCode.value.trim();
-    const department = profDept.value.trim();
+    const department = profDept.value.trim().toUpperCase();
     const academic_year = profYear.value;
     entryErr.textContent = "";
 
-    if (code !== ENTRY_CODE) {
-      entryErr.textContent = "Wrong access code.";
-      return;
-    }
-    if (!department) {
-      entryErr.textContent = "Please enter your Department.";
-      return;
-    }
-    currentProfile = {
-      college: DEFAULT_COLLEGE,
-      department,
-      academic_year,
-      semester: "All"
-    };
+    if (code !== ENTRY_CODE) { entryErr.textContent = "Wrong access code."; return; }
+    if (!department) { entryErr.textContent = "Please enter your Department."; return; }
+
+    currentProfile = { college: DEFAULT_COLLEGE, department, academic_year, semester: "All" };
     localStorage.setItem("campusProfile", JSON.stringify(currentProfile));
     openDashboard();
   }
@@ -258,30 +282,55 @@
     }
   }
 
-  function openDashboard() {
+  async function openDashboard() {
     document.getElementById("setupCard").classList.add("hidden");
     document.getElementById("appArea").classList.remove("hidden");
     document.getElementById("userChip").textContent = currentProfile.department;
     bannerDept.textContent = currentProfile.department;
     bannerMeta.textContent = currentProfile.academic_year;
-    loadExams();
-    loadQuestions();
+    ttFilterLabel.textContent = `${currentProfile.department} (${currentProfile.academic_year})`;
+    await loadExams();
+    await loadQuestions();
   }
 
   function switchTab(name, el) {
     document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
     el.classList.add("active");
-    ["upcoming","timetable","papers","questions"].forEach(id => {
+    ["upcoming","timetable","papers","study"].forEach(id => {
       document.getElementById("tab-" + id).classList.toggle("hidden", id !== name);
     });
+    if (name === "study") renderStudyGuide();
   }
 
-  function fileToBase64(file) {
-    return new Promise((res, rej) => {
-      const r = new FileReader();
-      r.onload = () => res(r.result.split(",")[1]);
-      r.onerror = rej;
-      r.readAsDataURL(file);
+  // Compress images in browser so uploads & Gemini scans are MUCH faster
+  function prepareFileForGemini(file) {
+    return new Promise((resolve, reject) => {
+      if (!file.type.startsWith("image/")) {
+        const r = new FileReader();
+        r.onload = () => resolve({ mimeType: file.type || "application/pdf", data: r.result.split(",")[1] });
+        r.onerror = reject;
+        r.readAsDataURL(file);
+        return;
+      }
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const maxW = 1280;
+        let w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * (maxW / w)); w = maxW; }
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+        resolve({ mimeType: "image/jpeg", data: dataUrl.split(",")[1] });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Could not read image."));
+      };
+      img.src = url;
     });
   }
 
@@ -289,20 +338,30 @@
     const gKey = localStorage.getItem("geminiKey") || DEFAULT_GEMINI_KEY;
     const parts = [{ text: prompt }];
     if (file) {
-      const b64 = await fileToBase64(file);
-      parts.push({ inlineData: { mimeType: file.type || "image/jpeg", data: b64 } });
+      const prepared = await prepareFileForGemini(file);
+      parts.push({ inlineData: prepared });
     }
-    const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${gKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts }] })
-      }
-    );
-    const json = await resp.json();
-    if (json.error) throw new Error(json.error.message);
-    return json.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${gKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts }] }),
+          signal: controller.signal
+        }
+      );
+      const json = await resp.json();
+      if (json.error) throw new Error(json.error.message);
+      return json.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    } catch (err) {
+      if (err.name === "AbortError") throw new Error("Timed out (30s). Try a cropped photo instead of a multi-page PDF.");
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function extractJson(text) {
@@ -314,37 +373,57 @@
     const file = ttFile.files[0];
     if (!file) return alert("Choose a timetable image or PDF first.");
     ttBtn.disabled = true;
-    ttStatus.textContent = "Scanning timetable with Gemini AI...";
+    ttStatus.textContent = "Compressing & scanning quickly with Gemini AI...";
     try {
-      const prompt = `Extract all exams from this timetable image/PDF. Return ONLY a raw JSON array of objects with keys: "subject_code", "subject_name", "exam_date" (YYYY-MM-DD), "session" (e.g. "FN 9:30 AM" or "AN 1:30 PM"). No markdown.`;
+      const prompt = `Extract ONLY the exams for department "${currentProfile.department}" (if CSBS, look for "Computer Science and Engineering and Business Systems" or "CSBS"). Ignore all other branches. Use year 2026 if missing. Return ONLY a raw JSON array with keys: "subject_code", "subject_name", "exam_date" (YYYY-MM-DD), "session" (e.g. "FN 8:35 AM" or "AN 12:05 PM"). No markdown.`;
       const out = await callGemini(prompt, file);
       const rows = extractJson(out);
-      if (!rows.length) throw new Error("Could not detect exam dates. Try a clearer photo.");
-      for (const r of rows) {
-        await sb.from("exams").insert({
-          college: currentProfile.college,
-          department: currentProfile.department,
-          academic_year: currentProfile.academic_year,
-          semester: currentProfile.semester,
-          subject_code: r.subject_code || "",
-          subject_name: r.subject_name,
-          exam_date: r.exam_date,
-          session: r.session || ""
-        });
-      }
-      ttStatus.textContent = `Saved ${rows.length} exams to your shared countdown!`;
-      loadExams();
+      if (!rows.length) throw new Error("No exams found for " + currentProfile.department + ". Try a clearer image.");
+      const inserts = rows.map(r => ({
+        college: currentProfile.college,
+        department: currentProfile.department,
+        academic_year: currentProfile.academic_year,
+        semester: currentProfile.semester,
+        subject_code: r.subject_code || "",
+        subject_name: r.subject_name,
+        exam_date: r.exam_date,
+        session: r.session || ""
+      }));
+      await sb.from("exams").insert(inserts);
+      ttStatus.textContent = `Done! Saved ${rows.length} exams for ${currentProfile.department}.`;
+      await loadExams();
     } catch (e) {
       ttStatus.textContent = "Error: " + e.message;
     } finally { ttBtn.disabled = false; }
   }
 
+  async function deleteExam(id) {
+    if (!confirm("Remove this exam from the timetable?")) return;
+    await sb.from("exams").delete().eq("id", id);
+    await loadExams();
+  }
+
+  function populateSubjectDropdown() {
+    const sel = document.getElementById("paperSubjectSelect");
+    const opts = cachedExams.map(e => `<option value="${e.subject_name}">${e.subject_code ? e.subject_code + ' — ' : ''}${e.subject_name}</option>`).join("");
+    sel.innerHTML = `<option value="">-- Choose subject --</option>${opts}<option value="__OTHER__">Other (type manually)</option>`;
+  }
+
+  function syncCustomSubject() {
+    const isOther = paperSubjectSelect.value === "__OTHER__";
+    customSubLabel.classList.toggle("hidden", !isOther);
+    paperSubject.classList.toggle("hidden", !isOther);
+  }
+
   async function analyzePaper() {
     const file = paperFile.files[0];
-    const subject = paperSubject.value.trim();
-    if (!file || !subject) return alert("Enter subject name and choose a question paper file.");
+    const selected = paperSubjectSelect.value;
+    const subject = selected === "__OTHER__" ? paperSubject.value.trim() : selected;
+    const examType = paperYear.value;
+
+    if (!subject || !file) return alert("Pick a subject and choose a question paper photo/PDF.");
     paperBtn.disabled = true;
-    paperStatus.textContent = "Analyzing question paper & predicting high-yield questions...";
+    paperStatus.textContent = "Uploading & extracting key topics + questions...";
     try {
       await sb.from("papers").insert({
         college: currentProfile.college,
@@ -352,33 +431,32 @@
         academic_year: currentProfile.academic_year,
         semester: currentProfile.semester,
         subject_name: subject,
-        paper_year: paperYear.value.trim()
+        paper_year: examType
       });
-      const prompt = `You are an exam analyzer for ${currentProfile.department}, ${currentProfile.academic_year}, subject: ${subject}.
-Read this question paper and return ONLY a raw JSON array (no markdown) of the top 8 most important or likely repeated questions, plus 3 predicted exam questions.
+      const prompt = `You are a college exam study coach for ${currentProfile.department}, subject: "${subject}", paper type: "${examType}".
+Read this question paper and return ONLY a raw JSON array (no markdown) of 6 to 10 high-priority study items (mix of core topics to revise, repeated questions, and predicted questions).
 Each object must have:
-- "question_text": string
-- "marks": "2-mark" | "13-mark" | "16-mark"
+- "question_text": short clear topic or exact question to study
+- "marks": "2-mark" | "13-mark" | "16-mark" | "Topic"
 - "is_predicted": boolean
-- "study_link": a helpful search URL (e.g. "https://www.youtube.com/results?search_query=...")`;
+- "study_link": a helpful YouTube search URL like "https://www.youtube.com/results?search_query=..."`;
       const out = await callGemini(prompt, file);
       const items = extractJson(out);
-      if (!items.length) throw new Error("No questions extracted. Try a sharper image/PDF.");
-      for (const q of items) {
-        await sb.from("questions").insert({
-          college: currentProfile.college,
-          department: currentProfile.department,
-          academic_year: currentProfile.academic_year,
-          subject_name: subject,
-          question_text: q.question_text,
-          marks: q.marks || "13-mark",
-          repeat_count: q.is_predicted ? 1 : 2,
-          is_predicted: !!q.is_predicted,
-          study_link: q.study_link || ""
-        });
-      }
-      paperStatus.textContent = `Saved ${items.length} important & predicted questions for ${subject}!`;
-      loadQuestions();
+      if (!items.length) throw new Error("No questions extracted. Try a sharper photo.");
+      const inserts = items.map(q => ({
+        college: currentProfile.college,
+        department: currentProfile.department,
+        academic_year: currentProfile.academic_year,
+        subject_name: subject,
+        question_text: q.question_text,
+        marks: q.marks || "13-mark",
+        repeat_count: q.is_predicted ? 1 : 2,
+        is_predicted: !!q.is_predicted,
+        study_link: q.study_link || ""
+      }));
+      await sb.from("questions").insert(inserts);
+      paperStatus.textContent = `Saved ${items.length} study items for ${subject}! Check the "4. What to Study" tab.`;
+      await loadQuestions();
     } catch (e) {
       paperStatus.textContent = "Error: " + e.message;
     } finally { paperBtn.disabled = false; }
@@ -386,53 +464,85 @@ Each object must have:
 
   async function loadExams() {
     const { data } = await sb.from("exams").select("*")
-      .eq("department", currentProfile.department)
+      .ilike("department", currentProfile.department)
       .eq("academic_year", currentProfile.academic_year)
       .order("exam_date", { ascending: true });
+    cachedExams = data || [];
+    populateSubjectDropdown();
     const box = document.getElementById("examList");
-    if (!data?.length) {
-      box.innerHTML = `<p class="muted" style="margin-top:12px;">No exams yet. Go to <strong>Scan Timetable</strong> to upload yours!</p>`;
+    if (!cachedExams.length) {
+      box.innerHTML = `<p class="muted" style="margin-top:12px;">No exams yet for ${currentProfile.department}. Upload your timetable in <strong>2. Upload TT</strong>.</p>`;
       return;
     }
     const today = new Date(); today.setHours(0,0,0,0);
-    box.innerHTML = data.map(e => {
+    box.innerHTML = cachedExams.map((e, i) => {
       const diff = Math.ceil((new Date(e.exam_date) - today) / 86400000);
-      const badge = diff < 0 ? "Done" : diff === 0 ? "TODAY" : `In ${diff} day${diff>1?"s":""}`;
+      const badgeClass = diff < 0 ? "" : diff === 0 ? "red" : diff <= 2 ? "warn" : "green";
+      const badgeText = diff < 0 ? "Done" : diff === 0 ? "TODAY" : `In ${diff} day${diff>1?"s":""}`;
       return `<div class="item">
         <div class="item-head">
-          <strong>${e.subject_name}</strong>
-          <span class="badge ${diff <= 2 && diff >= 0 ? 'warn' : ''}">${badge}</span>
+          <div>
+            <span class="exam-num">Exam ${i + 1}</span><br/>
+            <strong>${e.subject_name}</strong>
+          </div>
+          <div style="text-align:right;display:flex;flex-direction:column;gap:6px;align-items:flex-end;">
+            <span class="badge ${badgeClass}">${badgeText}</span>
+            <button class="danger" onclick="deleteExam('${e.id}')">Remove</button>
+          </div>
         </div>
-        <div class="muted" style="margin-top:4px;">${e.subject_code || ""} • ${e.exam_date} • ${e.session || ""}</div>
+        <div class="muted" style="margin-top:6px;">${e.subject_code ? e.subject_code + " • " : ""}${e.exam_date} • ${e.session || "Session TBD"}</div>
       </div>`;
     }).join("");
+    renderStudyGuide();
   }
 
   async function loadQuestions() {
     const { data } = await sb.from("questions").select("*")
-      .eq("department", currentProfile.department)
+      .ilike("department", currentProfile.department)
       .eq("academic_year", currentProfile.academic_year)
       .order("created_at", { ascending: false });
     cachedQuestions = data || [];
-    renderQuestions();
+    renderStudyGuide();
   }
 
-  function renderQuestions() {
-    const filter = (qFilter.value || "").toLowerCase();
-    const list = cachedQuestions.filter(q => !filter || q.subject_name.toLowerCase().includes(filter));
-    const box = document.getElementById("questionList");
-    if (!list.length) {
-      box.innerHTML = `<p class="muted" style="margin-top:12px;">No questions yet. Upload a past paper in <strong>Analyze Paper</strong>!</p>`;
+  function renderStudyGuide() {
+    const box = document.getElementById("studyList");
+    if (!cachedExams.length && !cachedQuestions.length) {
+      box.innerHTML = `<p class="muted" style="margin-top:12px;">No exams or papers uploaded yet. Add your timetable first, then upload college papers in <strong>3. College Papers</strong>.</p>`;
       return;
     }
-    box.innerHTML = list.map(q => `<div class="item">
-      <div class="item-head">
-        <span class="badge">${q.subject_name} • ${q.marks}</span>
-        <span class="badge ${q.is_predicted ? 'warn' : 'green'}">${q.is_predicted ? 'Predicted' : 'Repeated'}</span>
-      </div>
-      <div style="margin-top:8px;font-size:0.93rem;">${q.question_text}</div>
-      ${q.study_link ? `<a href="${q.study_link}" target="_blank" style="display:inline-block;margin-top:8px;font-size:0.8rem;color:#4f8cff;">Where to study →</a>` : ""}
-    </div>`).join("");
+    const subjects = cachedExams.length
+      ? cachedExams.map((e, i) => ({ label: `Exam ${i + 1}`, name: e.subject_name, code: e.subject_code, date: e.exam_date }))
+      : [...new Set(cachedQuestions.map(q => q.subject_name))].map((n, i) => ({ label: `Exam ${i + 1}`, name: n, code: "", date: "" }));
+
+    box.innerHTML = subjects.map(s => {
+      const qs = cachedQuestions.filter(q => q.subject_name.toLowerCase() === s.name.toLowerCase());
+      const content = qs.length
+        ? qs.map(q => `<div class="topic-box">
+            <div style="display:flex;justify-content:space-between;gap:6px;margin-bottom:4px;">
+              <span class="badge">${q.marks}</span>
+              <span class="badge ${q.is_predicted ? 'warn' : 'green'}">${q.is_predicted ? 'Predicted' : 'From Paper'}</span>
+            </div>
+            <div>${q.question_text}</div>
+            ${q.study_link ? `<a href="${q.study_link}" target="_blank" style="display:inline-block;margin-top:6px;font-size:0.78rem;color:#4f8cff;">Watch / Study →</a>` : ""}
+          </div>`).join("")
+        : `<p class="muted" style="margin:6px 0 0;">No papers uploaded for this subject yet. Go to <strong>3. College Papers</strong> to upload your Internal / Model paper.</p>`;
+
+      return `<div class="item">
+        <div class="item-head">
+          <div>
+            <span class="exam-num">${s.label}${s.date ? " • " + s.date : ""}</span><br/>
+            <strong>${s.name}</strong>
+            ${s.code ? `<span class="muted"> (${s.code})</span>` : ""}
+          </div>
+          <span class="badge ${qs.length ? 'green' : ''}">${qs.length} topics</span>
+        </div>
+        <details ${qs.length ? "open" : ""}>
+          <summary>What to study inside ${s.label} (${qs.length} items)</summary>
+          ${content}
+        </details>
+      </div>`;
+    }).join("");
   }
 
   init();
